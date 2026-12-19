@@ -1,8 +1,50 @@
 import os
 import shutil
 import subprocess
+import sys
 from typing import List, Tuple
-from mac_opt.models import CleanableItem
+from mac_opt.models import CleanableItem, format_bytes
+from mac_opt.utils import get_path_size
+
+
+def _dir_scratch_size(brain_root: str) -> int:
+    total = 0
+    if not os.path.exists(brain_root):
+        return 0
+    try:
+        for entry in os.scandir(brain_root):
+            if entry.is_dir():
+                s_path = os.path.join(entry.path, "scratch")
+                if os.path.exists(s_path):
+                    total += get_path_size(s_path)
+    except OSError:
+        pass
+    return total
+
+
+def _run_command(cmd: List[str], timeout: int) -> Tuple[bool, str]:
+    """Run a CLI command safely and return (success, error_message)."""
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    if res.returncode != 0:
+        err = (res.stderr or res.stdout or f"exit code {res.returncode}").strip()
+        return False, err
+    return True, ""
+
+
+def _remove_tree_collect_errors(path: str) -> List[str]:
+    errors: List[str] = []
+
+    if sys.version_info >= (3, 12):
+        def on_exc(_func, failed_path, exc):
+            errors.append(f"{failed_path}: {exc}")
+
+        shutil.rmtree(path, onexc=on_exc)
+    else:
+        def on_error(_func, failed_path, exc_info):
+            errors.append(f"{failed_path}: {exc_info[1]}")
+
+        shutil.rmtree(path, onerror=on_error)
+    return errors
 
 
 def clean_items(items: List[CleanableItem], dry_run: bool = False) -> Tuple[int, List[str]]:
@@ -22,81 +64,135 @@ def clean_items(items: List[CleanableItem], dry_run: bool = False) -> Tuple[int,
             logs.append(f"[DRY-RUN] Would clean '{item.title}' ({item.size_human})")
             continue
 
-        # Real cleaning
         freed = 0
         try:
             if item.custom_action == "simctl_runtime":
                 runtime_id = item.details.get("runtime_id")
-                if runtime_id:
-                    res = subprocess.run(
+                if not runtime_id:
+                    logs.append(f"Error cleaning {item.title}: missing runtime_id")
+                else:
+                    ok, err = _run_command(
                         ["xcrun", "simctl", "runtime", "delete", runtime_id],
-                        capture_output=True,
-                        text=True,
-                        timeout=30
+                        timeout=30,
                     )
-                    if res.returncode == 0:
+                    if ok:
                         freed = item.size_bytes
                         logs.append(f"Deleted simulator runtime: {item.title}")
                     else:
-                        logs.append(f"Failed to delete runtime: {res.stderr.strip()}")
+                        logs.append(f"Error deleting runtime {item.title}: {err}")
+
             elif item.custom_action == "simctl_erase":
-                subprocess.run(["xcrun", "simctl", "delete", "unavailable"], capture_output=True, timeout=15)
-                subprocess.run(["xcrun", "simctl", "erase", "all"], capture_output=True, timeout=30)
-                freed = item.size_bytes
-                logs.append("Erased all iOS simulator devices and caches")
+                before = get_path_size(item.path)
+                ok_del, err_del = _run_command(
+                    ["xcrun", "simctl", "delete", "unavailable"],
+                    timeout=15,
+                )
+                ok_erase, err_erase = _run_command(
+                    ["xcrun", "simctl", "erase", "all"],
+                    timeout=30,
+                )
+                after = get_path_size(item.path)
+                freed = max(0, before - after)
+                if ok_del and ok_erase:
+                    logs.append(f"Erased iOS simulator devices and caches ({format_bytes(freed)} freed)")
+                else:
+                    errs = [e for ok, e in ((ok_del, err_del), (ok_erase, err_erase)) if not ok and e]
+                    logs.append(f"Error erasing simulators ({'; '.join(errs)})")
+
             elif item.custom_action == "uv":
-                subprocess.run(["uv", "cache", "clean"], capture_output=True, timeout=30)
-                if os.path.exists(item.path):
-                    shutil.rmtree(item.path, ignore_errors=True)
-                freed = item.size_bytes
-                logs.append("Purged Python UV package cache")
+                before = get_path_size(item.path)
+                ok, err = _run_command(["uv", "cache", "clean"], timeout=30)
+                rm_errors: List[str] = []
+                if ok and os.path.exists(item.path):
+                    rm_errors = _remove_tree_collect_errors(item.path)
+                after = get_path_size(item.path)
+                freed = max(0, before - after)
+                if ok and not rm_errors:
+                    logs.append(f"Purged Python UV package cache ({format_bytes(freed)} freed)")
+                elif not ok:
+                    logs.append(f"Error cleaning UV cache: {err}")
+                else:
+                    logs.append(f"Partial error cleaning UV cache: {len(rm_errors)} path(s) failed")
+
             elif item.custom_action == "npm":
-                subprocess.run(["npm", "cache", "clean", "--force"], capture_output=True, timeout=30)
-                if os.path.exists(item.path):
-                    shutil.rmtree(item.path, ignore_errors=True)
-                freed = item.size_bytes
-                logs.append("Purged Node NPM cache")
+                before = get_path_size(item.path)
+                ok, err = _run_command(["npm", "cache", "clean", "--force"], timeout=30)
+                rm_errors = []
+                if ok and os.path.exists(item.path):
+                    rm_errors = _remove_tree_collect_errors(item.path)
+                after = get_path_size(item.path)
+                freed = max(0, before - after)
+                if ok and not rm_errors:
+                    logs.append(f"Purged Node NPM cache ({format_bytes(freed)} freed)")
+                elif not ok:
+                    logs.append(f"Error cleaning NPM cache: {err}")
+                else:
+                    logs.append(f"Partial error cleaning NPM cache: {len(rm_errors)} path(s) failed")
+
             elif item.custom_action == "brew":
-                subprocess.run(["brew", "cleanup", "-s"], capture_output=True, timeout=60)
-                freed = item.size_bytes
-                logs.append("Cleaned Homebrew download bottles")
+                before = get_path_size(item.path)
+                ok, err = _run_command(["brew", "cleanup", "-s"], timeout=60)
+                after = get_path_size(item.path)
+                freed = max(0, before - after)
+                if ok:
+                    logs.append(f"Cleaned Homebrew download bottles ({format_bytes(freed)} freed)")
+                else:
+                    logs.append(f"Error cleaning Homebrew cache: {err}")
+
             elif item.custom_action == "antigravity_scratch":
                 brain_root = item.path
+                before = _dir_scratch_size(brain_root)
+                rm_errors = []
                 if os.path.exists(brain_root):
-                    # Delete scratch dirs and png images
                     for entry in os.scandir(brain_root):
                         if entry.is_dir():
                             s_path = os.path.join(entry.path, "scratch")
                             if os.path.exists(s_path):
-                                shutil.rmtree(s_path, ignore_errors=True)
-                    freed = item.size_bytes
-                    logs.append("Cleaned Antigravity scratch scripts and test directories")
+                                rm_errors.extend(_remove_tree_collect_errors(s_path))
+                after = _dir_scratch_size(brain_root)
+                freed = max(0, before - after)
+                if rm_errors:
+                    logs.append(f"Partial error cleaning Antigravity scratch: {len(rm_errors)} path(s) failed")
+                else:
+                    logs.append(f"Cleaned Antigravity scratch scripts ({format_bytes(freed)} freed)")
+
             else:
-                # Standard directory/file removal
                 p = item.path
                 if os.path.exists(p):
+                    before = get_path_size(p)
+                    rm_errors = []
                     if os.path.isdir(p):
-                        # Empty contents of directory rather than deleting the root directory for special folders like .Trash
                         if os.path.basename(p) in [".Trash", "Google", "Logs"]:
                             for child in os.scandir(p):
                                 try:
-                                    if child.is_dir():
-                                        shutil.rmtree(child.path, ignore_errors=True)
+                                    if child.is_dir(follow_symlinks=False):
+                                        rm_errors.extend(_remove_tree_collect_errors(child.path))
                                     else:
                                         os.remove(child.path)
-                                except Exception:
-                                    pass
+                                except Exception as child_err:
+                                    rm_errors.append(f"{child.path}: {child_err}")
                         else:
-                            shutil.rmtree(p, ignore_errors=True)
+                            rm_errors = _remove_tree_collect_errors(p)
                     else:
                         os.remove(p)
-                    freed = item.size_bytes
-                    logs.append(f"Cleaned {item.title} ({item.size_human})")
+                    after = get_path_size(p)
+                    freed = max(0, before - after)
+                    if rm_errors:
+                        logs.append(
+                            f"Partial error cleaning {item.title}: {len(rm_errors)} path(s) failed "
+                            f"({format_bytes(freed)} freed)"
+                        )
+                    else:
+                        logs.append(f"Cleaned {item.title} ({format_bytes(freed)} freed)")
                 else:
                     logs.append(f"Already clean: {item.title}")
 
+        except FileNotFoundError as e:
+            logs.append(f"Error cleaning {item.title}: command not found ({e.filename})")
+        except subprocess.TimeoutExpired:
+            logs.append(f"Error cleaning {item.title}: command timed out")
         except Exception as e:
-            logs.append(f"Error cleaning {item.title}: {str(e)}")
+            logs.append(f"Error cleaning {item.title}: {e}")
 
         total_freed += freed
 
