@@ -1,7 +1,13 @@
+import hashlib
 import os
 import time
 from typing import List
-from mac_opt.models import CleanableItem, CleanableCategory, RiskLevel, format_bytes
+from mac_opt.models import CleanableItem, CleanableCategory, RiskLevel
+
+
+def _stable_file_id(path: str) -> str:
+    digest = hashlib.blake2b(path.encode("utf-8", errors="surrogateescape"), digest_size=8).hexdigest()
+    return f"large_file_{digest}"
 
 
 def scan_large_files(min_size_mb: int = 100) -> List[CleanableItem]:
@@ -21,28 +27,30 @@ def scan_large_files(min_size_mb: int = 100) -> List[CleanableItem]:
             continue
         try:
             for root, dirs, files in os.walk(sdir):
-                # Don't descend into hidden directories or git repos
+                # Don't descend into hidden directories (including .git) or node_modules
                 dirs[:] = [d for d in dirs if not d.startswith(".") and d != "node_modules"]
-                
+
                 for f in files:
                     if f.startswith("."):
                         continue
                     full_path = os.path.join(root, f)
+                    if os.path.islink(full_path):
+                        continue
                     try:
-                        stat = os.stat(full_path)
+                        stat = os.lstat(full_path)
                         if stat.st_size >= min_size_bytes:
                             mtime = time.strftime("%Y-%m-%d", time.localtime(stat.st_mtime))
                             rel_folder = os.path.basename(root)
-                            
+
                             is_compressible = f.endswith((".sql", ".log", ".txt", ".csv", ".json", ".tar"))
-                            
+
                             desc = f"Folder: {rel_folder} | Modified: {mtime}"
                             if is_compressible:
                                 desc += " | Gzip compressible (~80% saving)"
 
                             items.append(
                                 CleanableItem(
-                                    id=f"large_file_{abs(hash(full_path))}",
+                                    id=_stable_file_id(full_path),
                                     title=f,
                                     description=desc,
                                     path=full_path,

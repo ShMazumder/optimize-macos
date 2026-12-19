@@ -166,14 +166,12 @@ class MacStorageOptimizerApp(App):
         sel_list.add_options(selections)
 
     def on_selection_list_selected_changed(self, event: SelectionList.SelectedChanged) -> None:
-        """Handle checkbox state toggles."""
+        """Handle checkbox state toggles using public SelectionList API."""
         selected_ids = set(event.selection_list.selected)
-        # Update selection state for items in this list
-        for item in self.items_by_id.values():
-            # If the item belongs to this list's options
-            for opt in event.selection_list._options:
-                if opt.value == item.id:
-                    item.selected = (item.id in selected_ids)
+        for opt in event.selection_list.options:
+            item = self.items_by_id.get(opt.value)
+            if item is not None:
+                item.selected = opt.value in selected_ids
 
         self.update_summary()
 
