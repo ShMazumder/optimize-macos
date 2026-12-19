@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Optional, List, Dict, Any, Callable
+from typing import Optional, Dict, Any
 
 
 class RiskLevel(Enum):

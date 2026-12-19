@@ -163,7 +163,7 @@ Purges files that regenerate on demand without logging you out or touching perso
 | `A` | **Select All Safe Items** (instantly checks all 🟢 zero-risk caches) |
 | `N` | **Deselect All** |
 | `D` | **Dry Run** (previews exact reclaimable space without deleting anything) |
-| `C` or `Enter` | **Clean Selected Items** (opens confirmation modal) |
+| `C` | **Clean Selected Items** (opens confirmation modal) |
 | `R` | **Rescan** (re-calculates disk sizes and reloads all categories) |
 | `Q` | **Quit** |
 | `Mouse Click` | Full mouse support for switching tabs, clicking checkboxes, and buttons |

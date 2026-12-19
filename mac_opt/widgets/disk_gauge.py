@@ -41,7 +41,7 @@ class DiskGaugeWidget(Static):
         t.add_column(ratio=2, justify="right")
 
         t.add_row(
-            Text.from_markup(f"[bold white]{s.container_name}[/bold white]  {bar} [bold cyan]{pct:.1f}%[/bold cyan]"),
+            Text.from_markup(f"[bold white]{s.container_name}[/bold white]  {bar} [bold cyan]{pct:.1f}%[/bold cyan]  {status_text}"),
             Text.from_markup(f"Free: [bold green]{s.free_human}[/bold green] | Used: [bold yellow]{s.used_human}[/bold yellow] | Total: [bold]{s.total_human}[/bold]")
         )
 

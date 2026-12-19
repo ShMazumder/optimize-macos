@@ -100,7 +100,7 @@ def scan_quick_caches() -> List[CleanableItem]:
                 category=CleanableCategory.QUICK_CLEAN,
                 risk=t["risk"],
                 size_bytes=size,
-                selected=(size > 0),
+                selected=(t["risk"] == RiskLevel.SAFE and size > 0),
                 custom_action=t.get("custom_action"),
                 empty_contents=t.get("empty_contents", False),
             )

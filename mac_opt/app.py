@@ -1,19 +1,14 @@
-import os
-import sys
 import argparse
 from typing import List, Dict
 from textual import work
 from textual.app import App, ComposeResult
-from textual.containers import Vertical, Horizontal
+from textual.containers import Vertical
 from textual.widgets import (
-    Header,
     Footer,
     Static,
     TabbedContent,
     TabPane,
     SelectionList,
-    Button,
-    Label,
 )
 from textual.binding import Binding
 from textual.widgets.selection_list import Selection
