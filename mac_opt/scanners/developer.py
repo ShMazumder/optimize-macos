@@ -34,18 +34,18 @@ def scan_developer_tools() -> List[CleanableItem]:
                         build = match.group(2).strip()
                         uuid = match.group(3).strip()
                         
-                        # Root simulator volume size
+                        # Root simulator volume size (never fall back to shared CoreSimulator root)
                         runtime_dir = f"/Library/Developer/CoreSimulator/Volumes/{current_platform or 'iOS'}_{build}"
                         size = get_path_size(runtime_dir)
+                        desc = f"Installed disk image and mounted volume ({build}). Re-downloadable in Xcode."
                         if size == 0:
-                            # Also check root Cryptex / CoreSimulator size
-                            size = get_path_size("/Library/Developer/CoreSimulator")
+                            desc += " Size unavailable (unmounted or unreadable)."
 
                         items.append(
                             CleanableItem(
                                 id=f"sim_runtime_{uuid}",
                                 title=f"iOS Simulator Runtime ({name})",
-                                description=f"Installed disk image and mounted volume ({build}). Re-downloadable in Xcode.",
+                                description=desc,
                                 path=runtime_dir,
                                 category=CleanableCategory.DEVELOPER,
                                 risk=RiskLevel.REVIEW,
