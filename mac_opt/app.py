@@ -2,6 +2,7 @@ import os
 import sys
 import argparse
 from typing import List, Dict
+from textual import work
 from textual.app import App, ComposeResult
 from textual.containers import Vertical, Horizontal
 from textual.widgets import (
@@ -52,6 +53,7 @@ class MacStorageOptimizerApp(App):
         self.category_items: Dict[CleanableCategory, List[CleanableItem]] = {
             cat: [] for cat in CleanableCategory
         }
+        self._is_busy = False
 
     def compose(self) -> ComposeResult:
         with Vertical(id="header_container"):
@@ -77,22 +79,53 @@ class MacStorageOptimizerApp(App):
         self.run_full_scan()
 
     def run_full_scan(self) -> None:
-        """Run all scanners and populate the selection lists."""
+        """Start an asynchronous scan of all storage targets."""
+        if self._is_busy:
+            return
+        self._is_busy = True
         self.query_one("#footer_summary", Static).update("⏳ Scanning directories and calculating sizes...")
-        self.disk_stats = get_disk_stats()
+        self._scan_worker()
+
+    @work(thread=True, exclusive=True, group="storage_op")
+    def _scan_worker(self) -> None:
+        try:
+            stats = get_disk_stats()
+            quick_items = scan_quick_caches()
+            dev_items = scan_developer_tools()
+            chrome_items = scan_chrome_profiles()
+            ai_items = scan_ai_and_ides()
+            large_items = scan_large_files(min_size_mb=100)
+        except Exception as exc:
+            self.call_from_thread(self._on_scan_error, str(exc))
+            return
+
+        self.call_from_thread(
+            self._apply_scan_results,
+            stats,
+            quick_items,
+            dev_items,
+            chrome_items,
+            ai_items,
+            large_items,
+        )
+
+    def _on_scan_error(self, message: str) -> None:
+        self._is_busy = False
+        self.notify(f"Scan failed: {message}", severity="error")
+        self.query_one("#footer_summary", Static).update(f"[bold red]Scan failed:[/bold red] {message}")
+
+    def _apply_scan_results(
+        self,
+        stats,
+        quick_items: List[CleanableItem],
+        dev_items: List[CleanableItem],
+        chrome_items: List[CleanableItem],
+        ai_items: List[CleanableItem],
+        large_items: List[CleanableItem],
+    ) -> None:
+        self.disk_stats = stats
         gauge = self.query_one("#disk_gauge", DiskGaugeWidget)
         gauge.update_stats(self.disk_stats)
-
-        # 1. Quick Caches
-        quick_items = scan_quick_caches()
-        # 2. Developer Tools
-        dev_items = scan_developer_tools()
-        # 3. Chrome Profiles
-        chrome_items = scan_chrome_profiles()
-        # 4. AI & IDEs
-        ai_items = scan_ai_and_ides()
-        # 5. Large Files
-        large_items = scan_large_files(min_size_mb=100)
 
         self.category_items[CleanableCategory.QUICK_CLEAN] = quick_items
         self.category_items[CleanableCategory.DEVELOPER] = dev_items
@@ -105,13 +138,13 @@ class MacStorageOptimizerApp(App):
             for item in cat_list:
                 self.items_by_id[item.id] = item
 
-        # Populate lists
         self.populate_list("list_quick", quick_items)
         self.populate_list("list_dev", dev_items)
         self.populate_list("list_chrome", chrome_items)
         self.populate_list("list_ai", ai_items)
         self.populate_list("list_large", large_items)
 
+        self._is_busy = False
         self.update_summary()
 
     def populate_list(self, list_id: str, items: List[CleanableItem]) -> None:
@@ -198,6 +231,9 @@ class MacStorageOptimizerApp(App):
 
     def action_dry_run(self) -> None:
         """Run a dry-run preview on selected items."""
+        if self._is_busy:
+            self.notify("Operation in progress, please wait...", severity="warning")
+            return
         selected = [item for item in self.items_by_id.values() if item.selected]
         if not selected:
             self.notify("No items selected for dry run!", severity="warning")
@@ -205,13 +241,17 @@ class MacStorageOptimizerApp(App):
 
         def handle_dry_run(confirmed: bool) -> None:
             if confirmed:
-                freed, logs = clean_items(selected, dry_run=True)
-                self.push_screen(CleanResultModal(freed, logs, dry_run=True))
+                self._is_busy = True
+                self.query_one("#footer_summary", Static).update("⏳ Running dry-run preview...")
+                self._clean_worker(list(selected), dry_run=True)
 
         self.push_screen(ConfirmCleanModal(selected, dry_run=True), handle_dry_run)
 
     def action_clean_selected(self) -> None:
         """Prompt confirmation and execute cleaning."""
+        if self._is_busy:
+            self.notify("Operation in progress, please wait...", severity="warning")
+            return
         selected = [item for item in self.items_by_id.values() if item.selected]
         if not selected:
             self.notify("No items selected to clean!", severity="warning")
@@ -219,28 +259,48 @@ class MacStorageOptimizerApp(App):
 
         def handle_confirm(confirmed: bool) -> None:
             if confirmed:
+                self._is_busy = True
                 self.notify("Executing cleanup...", severity="information")
-                freed, logs = clean_items(selected, dry_run=False)
-                has_errors = any(is_error_log(line) for line in logs)
-                if has_errors:
-                    self.notify(
-                        f"Cleanup finished with errors. Reclaimed {format_bytes(freed)}",
-                        severity="warning",
-                        timeout=6,
-                    )
-                else:
-                    self.notify(
-                        f"Cleaned successfully! Reclaimed {format_bytes(freed)}",
-                        severity="information",
-                        timeout=6,
-                    )
-                self.push_screen(CleanResultModal(freed, logs, dry_run=False))
-                self.run_full_scan()
+                self.query_one("#footer_summary", Static).update("⏳ Cleaning selected items...")
+                self._clean_worker(list(selected), dry_run=False)
 
         self.push_screen(ConfirmCleanModal(selected, dry_run=False), handle_confirm)
 
+    @work(thread=True, exclusive=True, group="storage_op")
+    def _clean_worker(self, selected: List[CleanableItem], dry_run: bool) -> None:
+        try:
+            freed, logs = clean_items(selected, dry_run=dry_run)
+        except Exception as exc:
+            freed, logs = 0, [f"Error executing cleanup: {exc}"]
+        self.call_from_thread(self._apply_clean_results, freed, logs, dry_run)
+
+    def _apply_clean_results(self, freed: int, logs: List[str], dry_run: bool) -> None:
+        self._is_busy = False
+        if not dry_run:
+            has_errors = any(is_error_log(line) for line in logs)
+            if has_errors:
+                self.notify(
+                    f"Cleanup finished with errors. Reclaimed {format_bytes(freed)}",
+                    severity="warning",
+                    timeout=6,
+                )
+            else:
+                self.notify(
+                    f"Cleaned successfully! Reclaimed {format_bytes(freed)}",
+                    severity="information",
+                    timeout=6,
+                )
+        self.push_screen(CleanResultModal(freed, logs, dry_run=dry_run))
+        if dry_run:
+            self.update_summary()
+        else:
+            self.run_full_scan()
+
     def action_refresh_scan(self) -> None:
         """Rescan all storage targets."""
+        if self._is_busy:
+            self.notify("Operation in progress, please wait...", severity="warning")
+            return
         self.notify("Refreshing scan...", severity="information")
         self.run_full_scan()
 
