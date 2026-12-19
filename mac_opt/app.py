@@ -27,7 +27,7 @@ from mac_opt.scanners.ai_ide import scan_ai_and_ides
 from mac_opt.scanners.large_files import scan_large_files
 from mac_opt.cleaner import clean_items
 from mac_opt.widgets.disk_gauge import DiskGaugeWidget
-from mac_opt.widgets.confirm_modal import ConfirmCleanModal
+from mac_opt.widgets.confirm_modal import ConfirmCleanModal, CleanResultModal, is_error_log
 
 
 class MacStorageOptimizerApp(App):
@@ -206,7 +206,7 @@ class MacStorageOptimizerApp(App):
         def handle_dry_run(confirmed: bool) -> None:
             if confirmed:
                 freed, logs = clean_items(selected, dry_run=True)
-                self.notify(f"Dry run complete: Would reclaim {format_bytes(freed)}", severity="information")
+                self.push_screen(CleanResultModal(freed, logs, dry_run=True))
 
         self.push_screen(ConfirmCleanModal(selected, dry_run=True), handle_dry_run)
 
@@ -221,7 +221,20 @@ class MacStorageOptimizerApp(App):
             if confirmed:
                 self.notify("Executing cleanup...", severity="information")
                 freed, logs = clean_items(selected, dry_run=False)
-                self.notify(f"🎉 Cleaned successfully! Reclaimed {format_bytes(freed)}", severity="information", timeout=6)
+                has_errors = any(is_error_log(line) for line in logs)
+                if has_errors:
+                    self.notify(
+                        f"Cleanup finished with errors. Reclaimed {format_bytes(freed)}",
+                        severity="warning",
+                        timeout=6,
+                    )
+                else:
+                    self.notify(
+                        f"Cleaned successfully! Reclaimed {format_bytes(freed)}",
+                        severity="information",
+                        timeout=6,
+                    )
+                self.push_screen(CleanResultModal(freed, logs, dry_run=False))
                 self.run_full_scan()
 
         self.push_screen(ConfirmCleanModal(selected, dry_run=False), handle_confirm)

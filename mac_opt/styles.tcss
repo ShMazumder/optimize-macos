@@ -69,23 +69,32 @@ SelectionList:focus {
 }
 
 /* Modal styles */
-ConfirmCleanModal {
+ConfirmCleanModal, CleanResultModal {
     align: center middle;
     background: rgba(15, 23, 42, 0.85);
 }
 
 #modal_dialog {
-    width: 65%;
+    width: 75%;
     max-width: 90;
     height: auto;
     max-height: 85%;
     background: #1e293b;
     border: heavy #38bdf8;
-    padding: 2;
+    padding: 1 2;
 }
 
 #modal_content {
-    margin-bottom: 2;
+    margin-bottom: 1;
+}
+
+#modal_scroll {
+    height: 1fr;
+    max-height: 45%;
+    min-height: 4;
+    margin-bottom: 1;
+    border: solid #334155;
+    padding: 0 1;
 }
 
 #modal_buttons {
