@@ -162,9 +162,11 @@ def clean_items(items: List[CleanableItem], dry_run: bool = False) -> Tuple[int,
                     before = get_path_size(p)
                     rm_errors = []
                     if os.path.isdir(p):
-                        if os.path.basename(p) in [".Trash", "Google", "Logs"]:
+                        if item.empty_contents:
                             for child in os.scandir(p):
                                 try:
+                                    if child.is_symlink() or os.path.islink(child.path):
+                                        continue
                                     if child.is_dir(follow_symlinks=False):
                                         rm_errors.extend(_remove_tree_collect_errors(child.path))
                                     else:

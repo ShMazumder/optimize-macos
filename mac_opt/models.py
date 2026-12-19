@@ -38,6 +38,7 @@ class CleanableItem:
     selected: bool = False
     details: Dict[str, Any] = field(default_factory=dict)
     custom_action: Optional[str] = None  # e.g. "simctl", "brew"
+    empty_contents: bool = False  # Empty children instead of removing root directory
 
     @property
     def size_human(self) -> str:

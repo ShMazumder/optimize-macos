@@ -16,6 +16,7 @@ def scan_quick_caches() -> List[CleanableItem]:
             "desc": "Cached web images, stylesheets, and scripts (does not log you out)",
             "path": os.path.join(home, "Library", "Caches", "Google"),
             "risk": RiskLevel.SAFE,
+            "empty_contents": True,
         },
         {
             "id": "cache_uv",
@@ -61,6 +62,7 @@ def scan_quick_caches() -> List[CleanableItem]:
             "desc": "Files waiting in the Trash bin waiting to be permanently erased",
             "path": os.path.join(home, ".Trash"),
             "risk": RiskLevel.SAFE,
+            "empty_contents": True,
         },
         {
             "id": "cache_google_updater_crx",
@@ -82,6 +84,7 @@ def scan_quick_caches() -> List[CleanableItem]:
             "desc": "Crash reports and diagnostics logs in ~/Library/Logs",
             "path": os.path.join(home, "Library", "Logs"),
             "risk": RiskLevel.SAFE,
+            "empty_contents": True,
         },
     ]
 
@@ -98,7 +101,8 @@ def scan_quick_caches() -> List[CleanableItem]:
                 risk=t["risk"],
                 size_bytes=size,
                 selected=(size > 0),
-                custom_action=t.get("custom_action")
+                custom_action=t.get("custom_action"),
+                empty_contents=t.get("empty_contents", False),
             )
         )
 
