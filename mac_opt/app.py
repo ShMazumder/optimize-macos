@@ -156,19 +156,27 @@ class MacStorageOptimizerApp(App):
         self.query_one("#footer_summary", Static).update(text)
 
     def action_select_all_safe(self) -> None:
-        """Select all items marked SAFE."""
-        for item in self.items_by_id.values():
-            if item.risk == RiskLevel.SAFE and item.size_bytes > 0:
-                item.selected = True
+        """Select only items marked SAFE with size > 0."""
+        list_categories = [
+            ("list_quick", CleanableCategory.QUICK_CLEAN),
+            ("list_dev", CleanableCategory.DEVELOPER),
+            ("list_chrome", CleanableCategory.CHROME_PROFILES),
+            ("list_ai", CleanableCategory.AI_IDE),
+            ("list_large", CleanableCategory.LARGE_FILES),
+        ]
 
-        for list_id in ["list_quick", "list_dev", "list_chrome", "list_ai", "list_large"]:
+        for list_id, category in list_categories:
+            items = self.category_items.get(category, [])
+            for item in items:
+                item.selected = (item.risk == RiskLevel.SAFE and item.size_bytes > 0)
+
             try:
                 sel_list = self.query_one(f"#{list_id}", SelectionList)
-                safe_ids = [
-                    item.id for item in self.items_by_id.values()
-                    if item.risk == RiskLevel.SAFE and item.size_bytes > 0
-                ]
-                sel_list.select_all()
+                with sel_list.prevent(SelectionList.SelectedChanged):
+                    sel_list.deselect_all()
+                    for item in items:
+                        if item.selected:
+                            sel_list.select(item.id)
             except Exception:
                 pass
 
