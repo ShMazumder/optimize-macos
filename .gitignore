@@ -8,3 +8,8 @@ wheels/
 
 # Virtual environments
 .venv
+
+# SwiftPM macOS app build artifacts
+macos/MacOpt/.build/
+macos/MacOpt/build/
+macos/MacOpt/*.app/
