@@ -1,6 +1,7 @@
 import argparse
+import os
 import sys
-from typing import List, Dict
+from typing import List, Dict, Optional
 from textual import work
 from textual.app import App, ComposeResult
 from textual.containers import Vertical
@@ -16,6 +17,7 @@ from textual.widgets.selection_list import Selection
 
 from mac_opt import __version__
 from mac_opt.config import filter_ignored_items, load_ignore_paths
+from mac_opt.report import render_audit_json, render_audit_markdown
 from mac_opt.models import CleanableItem, CleanableCategory, RiskLevel, format_bytes
 from mac_opt.scanners.system import get_disk_stats
 from mac_opt.scanners.caches import scan_quick_caches
@@ -354,6 +356,34 @@ def run_clean_safe_cli(dry_run: bool = False, assume_yes: bool = False) -> int:
     return 1 if any(is_error_log(line) for line in logs) else 0
 
 
+def run_audit_cli(as_json: bool = False, output_path: Optional[str] = None) -> int:
+    """Export a non-destructive storage audit report in Markdown or JSON."""
+    ignored = load_ignore_paths()
+    stats = get_disk_stats()
+    all_items: List[CleanableItem] = []
+    all_items.extend(scan_quick_caches())
+    all_items.extend(scan_developer_tools())
+    all_items.extend(scan_docker())
+    all_items.extend(scan_chrome_profiles())
+    all_items.extend(scan_ai_and_ides())
+    all_items.extend(scan_large_files(min_size_mb=100))
+    all_items = filter_ignored_items(all_items, ignored)
+
+    content = render_audit_json(stats, all_items) if as_json else render_audit_markdown(stats, all_items)
+
+    if output_path:
+        dest = os.path.expanduser(output_path)
+        parent = os.path.dirname(dest)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(dest, "w", encoding="utf-8") as f:
+            f.write(content)
+        print(f"Audit report written to {dest}")
+    else:
+        print(content, end="" if content.endswith("\n") else "\n")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(
         prog="mac-opt",
@@ -380,10 +410,33 @@ def main():
         action="store_true",
         help="Skip confirmation prompt (use with --clean-safe)",
     )
+    parser.add_argument(
+        "--audit",
+        action="store_true",
+        help="Print a non-destructive storage audit report without opening the TUI",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Format --audit output as JSON",
+    )
+    parser.add_argument(
+        "--output",
+        type=str,
+        default=None,
+        help="Write --audit report to a file path instead of stdout",
+    )
     args = parser.parse_args()
 
+    if args.audit and args.clean_safe:
+        parser.error("--audit and --clean-safe cannot be used together")
     if (args.dry_run or args.yes) and not args.clean_safe:
         parser.error("--dry-run and -y/--yes require --clean-safe")
+    if (args.json or args.output) and not args.audit:
+        parser.error("--json and --output require --audit")
+
+    if args.audit:
+        raise SystemExit(run_audit_cli(as_json=args.json, output_path=args.output))
 
     if args.clean_safe:
         raise SystemExit(run_clean_safe_cli(dry_run=args.dry_run, assume_yes=args.yes))
