@@ -26,15 +26,16 @@ class TestCLI(unittest.TestCase):
         return (
             patch("mac_opt.app.scan_quick_caches", return_value=quick),
             patch("mac_opt.app.scan_developer_tools", return_value=dev),
+            patch("mac_opt.app.scan_docker", return_value=[]),
             patch("mac_opt.app.scan_chrome_profiles", return_value=chrome),
             patch("mac_opt.app.scan_ai_and_ides", return_value=ai),
             patch("mac_opt.app.scan_large_files", return_value=large),
         )
 
     def test_clean_safe_dry_run_filters_only_safe_nonzero(self):
-        p1, p2, p3, p4, p5 = self._patch_scanners()
+        patches = self._patch_scanners()
         buf = io.StringIO()
-        with p1, p2, p3, p4, p5, \
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], \
              patch("mac_opt.app.clean_items", return_value=(1024, ["[DRY-RUN] Would clean 'Safe Cache' (1.0 KB)"])) as mock_clean, \
              redirect_stdout(buf):
             code = run_clean_safe_cli(dry_run=True)
@@ -46,9 +47,9 @@ class TestCLI(unittest.TestCase):
         self.assertIn("would reclaim 1.0 KB", buf.getvalue())
 
     def test_clean_safe_yes_returns_nonzero_on_error(self):
-        p1, p2, p3, p4, p5 = self._patch_scanners()
+        patches = self._patch_scanners()
         buf = io.StringIO()
-        with p1, p2, p3, p4, p5, \
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], \
              patch("mac_opt.app.clean_items", return_value=(0, ["Error cleaning Safe Cache: permission denied"])), \
              redirect_stdout(buf):
             code = run_clean_safe_cli(dry_run=False, assume_yes=True)
@@ -57,9 +58,9 @@ class TestCLI(unittest.TestCase):
         self.assertIn("permission denied", buf.getvalue())
 
     def test_clean_safe_non_interactive_requires_yes(self):
-        p1, p2, p3, p4, p5 = self._patch_scanners()
+        patches = self._patch_scanners()
         buf = io.StringIO()
-        with p1, p2, p3, p4, p5, \
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], \
              patch("mac_opt.app.sys.stdin.isatty", return_value=False), \
              patch("mac_opt.app.clean_items") as mock_clean, \
              redirect_stdout(buf):

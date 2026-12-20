@@ -1,9 +1,11 @@
 import os
+import re
 import shutil
 import subprocess
 import sys
 from typing import List, Tuple
 from mac_opt.models import CleanableItem, format_bytes
+from mac_opt.scanners.docker import parse_docker_size
 from mac_opt.utils import get_path_size
 
 
@@ -28,7 +30,14 @@ def _run_command(cmd: List[str], timeout: int) -> Tuple[bool, str]:
     if res.returncode != 0:
         err = (res.stderr or res.stdout or f"exit code {res.returncode}").strip()
         return False, err
-    return True, ""
+    return True, res.stdout
+
+
+def _extract_docker_reclaimed(output: str) -> int:
+    match = re.search(r"Total reclaimed space:\s*([^\n]+)", output, re.IGNORECASE)
+    if not match:
+        return 0
+    return parse_docker_size(match.group(1))
 
 
 def _remove_tree_collect_errors(path: str) -> List[str]:
@@ -138,6 +147,28 @@ def clean_items(items: List[CleanableItem], dry_run: bool = False) -> Tuple[int,
                     logs.append(f"Cleaned Homebrew download bottles ({format_bytes(freed)} freed)")
                 else:
                     logs.append(f"Error cleaning Homebrew cache: {err}")
+
+            elif item.custom_action in (
+                "docker_image_prune",
+                "docker_container_prune",
+                "docker_builder_prune",
+            ):
+                docker_cmds = {
+                    "docker_image_prune": ["docker", "image", "prune", "-f"],
+                    "docker_container_prune": ["docker", "container", "prune", "-f"],
+                    "docker_builder_prune": ["docker", "builder", "prune", "-f"],
+                }
+                ok, output = _run_command(docker_cmds[item.custom_action], timeout=60)
+                if ok:
+                    freed = _extract_docker_reclaimed(output)
+                    logs.append(f"Cleaned {item.title} ({format_bytes(freed)} freed)")
+                else:
+                    logs.append(f"Error cleaning {item.title}: {output}")
+
+            elif item.custom_action == "docker_vm_info":
+                logs.append(
+                    f"Skipped {item.title}: manage Docker.raw inside Docker Desktop to protect volumes."
+                )
 
             elif item.custom_action == "antigravity_scratch":
                 brain_root = item.path
