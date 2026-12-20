@@ -1,3 +1,7 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
 [project]
 name = "mac-opt"
 version = "0.1.0"
@@ -15,3 +19,6 @@ dependencies = [
 
 [project.scripts]
 mac-opt = "mac_opt.app:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["mac_opt"]
