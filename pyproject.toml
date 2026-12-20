@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mac-opt"
-version = "0.1.0"
+version = "0.2.0"
 description = "Modern Terminal User Interface (TUI) for auditing and optimizing macOS storage"
 readme = "README.md"
 authors = [

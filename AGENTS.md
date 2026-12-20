@@ -41,7 +41,7 @@ optimize/
 ├── README.md               # User-facing documentation
 ├── AGENTS.md               # Instructions & context for AI agents (this file)
 └── mac_opt/
-    ├── __init__.py         # Defines __version__ = "0.1.0"
+    ├── __init__.py         # Defines __version__ = "0.2.0"
     ├── __main__.py         # CLI invocation forwarding to app.py:main
     ├── app.py              # Main Textual App, reactive state, tab views, keybindings
     ├── models.py           # Core dataclasses: CleanableItem, DiskStats, RiskLevel, CleanableCategory
@@ -124,18 +124,18 @@ print('Large Files:', len(scan_large_files(100)))
 When working on upcoming phases of `mac-opt`, prioritize the following enhancements:
 
 ### High Priority
-* [ ] **Headless CLI Command:** Add `--clean-safe` flag (e.g., `mac-opt --clean-safe --dry-run` or `mac-opt --clean-safe -y`) so users can automate routine cache cleanups via cron or shell scripts without opening the TUI.
-* [ ] **Docker Engine Scanner:** Scan Docker desktop VM disk image (`~/Library/Containers/com.docker.docker`), dangling images, stopped containers, and build cache (`docker system df`).
-* [ ] **Homebrew Packaging:** Create a formula for `brew install mac-opt` or tap distribution.
+* [x] **Headless CLI Command:** Add `--clean-safe` flag (e.g., `mac-opt --clean-safe --dry-run` or `mac-opt --clean-safe -y`) so users can automate routine cache cleanups via cron or shell scripts without opening the TUI.
+* [x] **Docker Engine Scanner:** Scan Docker desktop VM disk image (`~/Library/Containers/com.docker.docker`), dangling images, stopped containers, and build cache (`docker system df`).
+* [x] **Homebrew Packaging:** Create a formula (`Formula/mac-opt.rb`) for Homebrew tap distribution.
 
 ### Medium Priority
-* [ ] **Orphaned `node_modules` Scanner:** Traversal engine to find abandoned `node_modules` folders in inactive coding projects older than 60 days.
-* [ ] **1-Click Gzip Compressor:** In the Large Files tab, allow pressing `Z` to compress selected files (e.g. `.sql`, `.log`, `.csv`) with `gzip` directly from the TUI.
-* [ ] **Automated Trash Schedule:** Show how old items in `~/.Trash` are, with a toggle to purge only items older than 30 days.
+* [x] **Orphaned `node_modules` Scanner:** Traversal engine to find abandoned `node_modules` folders in inactive coding projects older than 60 days.
+* [x] **1-Click Gzip Compressor:** In the Large Files tab, allow pressing `Z` to compress selected files (e.g. `.sql`, `.log`, `.csv`) with `gzip` directly from the TUI.
+* [x] **Automated Trash Schedule:** Show how old items in `~/.Trash` are, with separate purging for items older than 30 days.
 
 ### Low Priority / Nice-to-Have
-* [ ] **Export Audit Report:** Export markdown / JSON audit reports to `~/Desktop` or stdout (`mac-opt --audit --json`).
-* [ ] **Custom Exclusion Rules:** Allow configuring a `~/.config/mac-opt/ignore.json` for paths to never scan or touch.
+* [x] **Export Audit Report:** Export markdown / JSON audit reports (`mac-opt --audit --json --output <path>`).
+* [x] **Custom Exclusion Rules:** Allow configuring a `~/.config/mac-opt/ignore.json` for paths to never scan or touch.
 
 ---
 

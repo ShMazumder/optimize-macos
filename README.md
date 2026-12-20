@@ -160,13 +160,51 @@ Purges files that regenerate on demand without logging you out or touching perso
 | Key | Action |
 | :--- | :--- |
 | `Space` / `Click` | Toggle checkbox for current highlighted item |
-| `A` | **Select All Safe Items** (instantly checks all 🟢 zero-risk caches) |
+| `A` | **Select All Safe Items** (checks only 🟢 `SAFE` items with size > 0) |
 | `N` | **Deselect All** |
-| `D` | **Dry Run** (previews exact reclaimable space without deleting anything) |
-| `C` | **Clean Selected Items** (opens confirmation modal) |
-| `R` | **Rescan** (re-calculates disk sizes and reloads all categories) |
+| `D` | **Dry Run** (previews exact reclaimable space and logs without deleting anything) |
+| `C` | **Clean Selected Items** (opens scrollable confirmation modal) |
+| `Z` | **Gzip Compress** selected compressible Large Files (`.sql`, `.log`, `.txt`, `.csv`, `.json`, `.tar`) |
+| `R` | **Rescan** (re-calculates disk sizes and reloads all categories in background) |
 | `Q` | **Quit** |
 | `Mouse Click` | Full mouse support for switching tabs, clicking checkboxes, and buttons |
+
+---
+
+## 🖥️ Headless CLI & Automation
+
+```bash
+# Preview SAFE cleanup targets without deleting anything
+mac-opt --clean-safe --dry-run
+
+# Clean SAFE items non-interactively (e.g., cron or scripts)
+mac-opt --clean-safe -y
+
+# Export a non-destructive Markdown storage audit report
+mac-opt --audit
+
+# Export structured JSON report to a file
+mac-opt --audit --json --output ~/Desktop/mac-opt-audit.json
+```
+
+### Custom Exclusions (`~/.config/mac-opt/ignore.json`)
+
+Protect specific files or directories from scanning, cleaning, and compression:
+
+```json
+{
+  "paths": [
+    "~/Downloads/important-backups",
+    "/path/to/keep"
+  ]
+}
+```
+
+### Running Tests
+
+```bash
+uv run python -W error::ResourceWarning -m unittest discover -s tests -v
+```
 
 ---
 
