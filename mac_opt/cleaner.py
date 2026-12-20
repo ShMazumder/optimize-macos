@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 from typing import List, Tuple
+from mac_opt.config import is_path_ignored, load_ignore_paths
 from mac_opt.models import CleanableItem, format_bytes
 from mac_opt.scanners.docker import parse_docker_size
 from mac_opt.utils import get_path_size
@@ -64,9 +65,14 @@ def clean_items(items: List[CleanableItem], dry_run: bool = False) -> Tuple[int,
     """
     total_freed = 0
     logs: List[str] = []
+    ignored_paths = load_ignore_paths()
 
     for item in items:
         if not item.selected:
+            continue
+
+        if is_path_ignored(item.path, ignored_paths):
+            logs.append(f"Skipped ignored path: {item.title} ({item.path})")
             continue
 
         if dry_run:

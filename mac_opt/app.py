@@ -15,6 +15,7 @@ from textual.binding import Binding
 from textual.widgets.selection_list import Selection
 
 from mac_opt import __version__
+from mac_opt.config import filter_ignored_items, load_ignore_paths
 from mac_opt.models import CleanableItem, CleanableCategory, RiskLevel, format_bytes
 from mac_opt.scanners.system import get_disk_stats
 from mac_opt.scanners.caches import scan_quick_caches
@@ -86,12 +87,13 @@ class MacStorageOptimizerApp(App):
     @work(thread=True, exclusive=True, group="storage_op")
     def _scan_worker(self) -> None:
         try:
+            ignored = load_ignore_paths()
             stats = get_disk_stats()
-            quick_items = scan_quick_caches()
-            dev_items = scan_developer_tools() + scan_docker()
-            chrome_items = scan_chrome_profiles()
-            ai_items = scan_ai_and_ides()
-            large_items = scan_large_files(min_size_mb=100)
+            quick_items = filter_ignored_items(scan_quick_caches(), ignored)
+            dev_items = filter_ignored_items(scan_developer_tools() + scan_docker(), ignored)
+            chrome_items = filter_ignored_items(scan_chrome_profiles(), ignored)
+            ai_items = filter_ignored_items(scan_ai_and_ides(), ignored)
+            large_items = filter_ignored_items(scan_large_files(min_size_mb=100), ignored)
         except Exception as exc:
             self.call_from_thread(self._on_scan_error, str(exc))
             return
@@ -309,6 +311,8 @@ def run_clean_safe_cli(dry_run: bool = False, assume_yes: bool = False) -> int:
     all_items.extend(scan_chrome_profiles())
     all_items.extend(scan_ai_and_ides())
     all_items.extend(scan_large_files(min_size_mb=100))
+
+    all_items = filter_ignored_items(all_items, load_ignore_paths())
 
     safe_items: List[CleanableItem] = []
     for item in all_items:
