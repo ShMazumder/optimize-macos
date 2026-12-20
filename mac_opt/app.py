@@ -27,7 +27,7 @@ from mac_opt.scanners.node_modules import scan_orphaned_node_modules
 from mac_opt.scanners.chrome import scan_chrome_profiles
 from mac_opt.scanners.ai_ide import scan_ai_and_ides
 from mac_opt.scanners.large_files import scan_large_files
-from mac_opt.cleaner import clean_items
+from mac_opt.cleaner import clean_items, compress_items, is_compressible_file
 from mac_opt.widgets.disk_gauge import DiskGaugeWidget
 from mac_opt.widgets.confirm_modal import ConfirmCleanModal, CleanResultModal, is_error_log
 
@@ -43,6 +43,7 @@ class MacStorageOptimizerApp(App):
         Binding("n", "deselect_all", "Deselect All", show=True),
         Binding("d", "dry_run", "Dry Run", show=True),
         Binding("c", "clean_selected", "Clean Selected", show=True),
+        Binding("z", "compress_selected", "Gzip", show=True),
         Binding("r", "refresh_scan", "Rescan", show=True),
         Binding("q", "quit", "Quit", show=True),
     ]
@@ -298,6 +299,50 @@ class MacStorageOptimizerApp(App):
             self.update_summary()
         else:
             self.run_full_scan()
+
+    def action_compress_selected(self) -> None:
+        """Gzip-compress selected compressible large files."""
+        if self._is_busy:
+            self.notify("Operation in progress, please wait...", severity="warning")
+            return
+        targets = [
+            item
+            for item in self.items_by_id.values()
+            if item.selected
+            and item.category == CleanableCategory.LARGE_FILES
+            and is_compressible_file(item)
+        ]
+        if not targets:
+            self.notify(
+                "No compressible Large Files selected (.sql, .log, .txt, .csv, .json, .tar).",
+                severity="warning",
+            )
+            return
+
+        def handle_confirm(confirmed: bool) -> None:
+            if confirmed:
+                self._is_busy = True
+                self.notify("Compressing selected files...", severity="information")
+                self.query_one("#footer_summary", Static).update("⏳ Compressing selected files with gzip...")
+                self._compress_worker(list(targets))
+
+        self.push_screen(
+            ConfirmCleanModal(
+                targets,
+                dry_run=False,
+                title_override="🗜️ Confirm Gzip Compression",
+                button_label="Compress",
+            ),
+            handle_confirm,
+        )
+
+    @work(thread=True, exclusive=True, group="storage_op")
+    def _compress_worker(self, targets: List[CleanableItem]) -> None:
+        try:
+            saved, logs = compress_items(targets)
+        except Exception as exc:
+            saved, logs = 0, [f"Error compressing files: {exc}"]
+        self.call_from_thread(self._apply_clean_results, saved, logs, False)
 
     def action_refresh_scan(self) -> None:
         """Rescan all storage targets."""

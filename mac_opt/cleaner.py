@@ -1,3 +1,4 @@
+import gzip
 import os
 import re
 import shutil
@@ -239,3 +240,63 @@ def clean_items(items: List[CleanableItem], dry_run: bool = False) -> Tuple[int,
         total_freed += freed
 
     return total_freed, logs
+
+
+COMPRESSIBLE_EXTENSIONS = (".sql", ".log", ".txt", ".csv", ".json", ".tar")
+
+
+def is_compressible_file(item: CleanableItem) -> bool:
+    """Return True if item points to a compressible non-.gz file."""
+    lower = item.path.lower()
+    if lower.endswith(".gz"):
+        return False
+    return bool(item.details.get("compressible")) or lower.endswith(COMPRESSIBLE_EXTENSIONS)
+
+
+def compress_items(items: List[CleanableItem]) -> Tuple[int, List[str]]:
+    """Atomically gzip-compress selected compressible files, returning (bytes_saved, logs)."""
+    total_saved = 0
+    logs: List[str] = []
+    ignored_paths = load_ignore_paths()
+
+    for item in items:
+        if not item.selected:
+            continue
+        p = item.path
+        if is_path_ignored(p, ignored_paths):
+            logs.append(f"Skipped ignored path: {item.title} ({p})")
+            continue
+        if not is_compressible_file(item):
+            logs.append(f"Skipped non-compressible file: {item.title}")
+            continue
+        if os.path.islink(p) or not os.path.isfile(p):
+            logs.append(f"Error compressing {item.title}: not a regular file")
+            continue
+
+        gz_path = f"{p}.gz"
+        tmp_path = f"{gz_path}.tmp"
+        if os.path.exists(gz_path):
+            logs.append(f"Error compressing {item.title}: destination already exists ({gz_path})")
+            continue
+
+        before = get_path_size(p)
+        try:
+            with open(p, "rb") as src, gzip.open(tmp_path, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+            os.replace(tmp_path, gz_path)
+            if not os.path.isfile(gz_path):
+                raise OSError("compressed output missing after rename")
+            after = get_path_size(gz_path)
+            os.remove(p)
+            saved = max(0, before - after)
+            total_saved += saved
+            logs.append(f"Compressed {item.title} -> {os.path.basename(gz_path)} ({format_bytes(saved)} saved)")
+        except Exception as exc:
+            if os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+            logs.append(f"Error compressing {item.title}: {exc}")
+
+    return total_saved, logs

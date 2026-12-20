@@ -17,27 +17,37 @@ class ConfirmCleanModal(ModalScreen[bool]):
 
     BINDINGS = [("escape", "cancel", "Cancel")]
 
-    def __init__(self, selected_items: List[CleanableItem], dry_run: bool = False):
+    def __init__(
+        self,
+        selected_items: List[CleanableItem],
+        dry_run: bool = False,
+        title_override: str | None = None,
+        button_label: str | None = None,
+    ):
         super().__init__()
         self.selected_items = selected_items
         self.dry_run = dry_run
+        self.title_override = title_override
+        self.button_label = button_label
 
     def compose(self) -> ComposeResult:
         total_size = sum(item.size_bytes for item in self.selected_items)
         has_review = any(item.risk == RiskLevel.REVIEW for item in self.selected_items)
         has_caution = any(item.risk == RiskLevel.CAUTION for item in self.selected_items)
 
-        title = "🔍 Dry Run Preview" if self.dry_run else "⚠️ Confirm Deletion"
-        btn_label = "Proceed" if self.dry_run else "Confirm & Clean"
-        btn_variant = "primary" if self.dry_run else "error"
+        title = self.title_override or ("🔍 Dry Run Preview" if self.dry_run else "⚠️ Confirm Deletion")
+        btn_label = self.button_label or ("Proceed" if self.dry_run else "Confirm & Clean")
+        btn_variant = "primary" if (self.dry_run or self.title_override) else "error"
 
         header_lines = [
             f"[bold cyan]{title}[/bold cyan]\n",
             f"Items selected: [bold yellow]{len(self.selected_items)}[/bold yellow]",
-            f"Space to reclaim: [bold green]{format_bytes(total_size)}[/bold green]\n",
+            f"Current size: [bold green]{format_bytes(total_size)}[/bold green]\n"
+            if self.title_override
+            else f"Space to reclaim: [bold green]{format_bytes(total_size)}[/bold green]\n",
         ]
 
-        if not self.dry_run:
+        if not self.dry_run and not self.title_override:
             if has_caution:
                 header_lines.append("[bold red]🚨 Warning: Includes CAUTION items. Please verify paths carefully.[/bold red]")
             elif has_review:
