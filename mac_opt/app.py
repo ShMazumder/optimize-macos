@@ -1,4 +1,5 @@
 import argparse
+import sys
 from typing import List, Dict
 from textual import work
 from textual.app import App, ComposeResult
@@ -298,6 +299,55 @@ class MacStorageOptimizerApp(App):
         self.run_full_scan()
 
 
+def run_clean_safe_cli(dry_run: bool = False, assume_yes: bool = False) -> int:
+    """Scan and clean only RiskLevel.SAFE items with size > 0 without starting the TUI."""
+    all_items: List[CleanableItem] = []
+    all_items.extend(scan_quick_caches())
+    all_items.extend(scan_developer_tools())
+    all_items.extend(scan_chrome_profiles())
+    all_items.extend(scan_ai_and_ides())
+    all_items.extend(scan_large_files(min_size_mb=100))
+
+    safe_items: List[CleanableItem] = []
+    for item in all_items:
+        is_safe = item.risk == RiskLevel.SAFE and item.size_bytes > 0
+        item.selected = is_safe
+        if is_safe:
+            safe_items.append(item)
+
+    if not safe_items:
+        print("Nothing safe to clean.")
+        return 0
+
+    total_bytes = sum(item.size_bytes for item in safe_items)
+    mode = "Dry run" if dry_run else "Safe cleanup targets"
+    print(f"{mode} ({len(safe_items)} item(s), {format_bytes(total_bytes)}):")
+    for item in safe_items:
+        print(f"  - {item.size_human:>8}  {item.title} ({item.path})")
+
+    if dry_run:
+        freed, logs = clean_items(safe_items, dry_run=True)
+        for line in logs:
+            print(line)
+        print(f"Dry run complete: would reclaim {format_bytes(freed)}.")
+        return 0
+
+    if not assume_yes:
+        if not sys.stdin.isatty():
+            print("Aborted: non-interactive stdin. Pass -y/--yes or --dry-run.")
+            return 1
+        answer = input("Proceed with cleaning? [y/N]: ").strip().lower()
+        if answer not in ("y", "yes"):
+            print("Aborted.")
+            return 0
+
+    freed, logs = clean_items(safe_items, dry_run=False)
+    for line in logs:
+        print(line)
+    print(f"Cleanup complete: reclaimed {format_bytes(freed)}.")
+    return 1 if any(is_error_log(line) for line in logs) else 0
+
+
 def main():
     parser = argparse.ArgumentParser(
         prog="mac-opt",
@@ -309,7 +359,28 @@ def main():
         version=f"%(prog)s {__version__}",
         help="Show program's version number and exit",
     )
+    parser.add_argument(
+        "--clean-safe",
+        action="store_true",
+        help="Run headless cleanup on SAFE items with size > 0 without opening the TUI",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview items without deleting (use with --clean-safe)",
+    )
+    parser.add_argument(
+        "-y", "--yes",
+        action="store_true",
+        help="Skip confirmation prompt (use with --clean-safe)",
+    )
     args = parser.parse_args()
+
+    if (args.dry_run or args.yes) and not args.clean_safe:
+        parser.error("--dry-run and -y/--yes require --clean-safe")
+
+    if args.clean_safe:
+        raise SystemExit(run_clean_safe_cli(dry_run=args.dry_run, assume_yes=args.yes))
 
     app = MacStorageOptimizerApp()
     app.run()
