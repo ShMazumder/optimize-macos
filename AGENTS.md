@@ -35,19 +35,26 @@ Welcome, AI Agent! This document provides context, architectural design principl
 
 ```
 optimize-macos/
-├── .github/workflows/ci.yml  # GitHub Actions unittest matrix (macOS + Ubuntu)
+├── .github/workflows/ci.yml  # GitHub Actions (Python unittest + SwiftUI tests)
 ├── Formula/mac-opt.rb        # Homebrew formula targeting v0.2.0 tarball
+├── macos/MacOpt/             # Native SwiftUI macOS app (SwiftPM, macOS 14+)
+│   ├── Package.swift         # SwiftPM manifest (MacOpt + MacOptTests)
+│   ├── Resources/AppIcon.icns# Generated macOS app icon
+│   ├── Scripts/              # build_icon, package_app, make_dmg, sign-and-notarize
+│   ├── Sources/MacOpt/       # SwiftUI views, AppStore, BackendService, Models
+│   └── Tests/MacOptTests/    # XCTest suite for SwiftUI store and decoding
 ├── mac-opt                   # Standalone executable entrypoint (PEP 723)
 ├── pyproject.toml            # hatchling build metadata, dependencies, scripts
 ├── CHANGELOG.md              # Release version history
 ├── README.md                 # User-facing documentation
 ├── AGENTS.md                 # Instructions & context for AI agents (this file)
 ├── GEMINI.md                 # Symlink -> AGENTS.md
-├── tests/                    # Zero-dependency unittest suite (42 tests)
+├── tests/                    # Zero-dependency unittest suite (45 tests)
 └── mac_opt/
     ├── __init__.py           # Defines __version__ = "0.2.0"
     ├── __main__.py           # CLI invocation forwarding to app.py:main
     ├── app.py                # Textual App, background workers, tab views, CLI modes
+    ├── cli.py                # Pure-stdlib JSON CLI bridge for MacOpt.app (Python 3.9+)
     ├── config.py             # Custom exclusion rules (~/.config/mac-opt/ignore.json)
     ├── models.py             # CleanableItem, DiskStats, RiskLevel, CleanableCategory
     ├── report.py             # Markdown & JSON audit report exporters
@@ -112,6 +119,7 @@ uv run mac-opt
 ```bash
 uv run python -W error::ResourceWarning -m unittest discover -s tests -v
 uv build
+cd macos/MacOpt && swift test && ./Scripts/package_app.sh release && ./Scripts/make_dmg.sh
 ```
 
 ---

@@ -80,6 +80,29 @@ struct ContentView: View {
                     .padding(.bottom, 8)
             }
 
+            if store.needsFullDiskAccess && !store.dismissedFDABanner {
+                HStack(spacing: 10) {
+                    Image(systemName: "lock.shield.fill")
+                    Text("Grant Full Disk Access so mac-opt can accurately inspect Trash and protected caches.")
+                        .font(.callout)
+                    Spacer()
+                    Button("Open Settings") {
+                        store.openFullDiskAccessSettings()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    Button("Dismiss") {
+                        store.dismissedFDABanner = true
+                    }
+                    .controlSize(.small)
+                }
+                .foregroundStyle(.orange)
+                .padding(10)
+                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+            }
+
             if let error = store.errorMessage {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.octagon.fill")

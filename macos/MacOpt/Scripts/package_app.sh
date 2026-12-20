@@ -50,6 +50,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key><string>${MACOS_MIN_VERSION}</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSHighResolutionCapable</key><true/>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>BuildTimestamp</key><string>${BUILD_TIMESTAMP}</string>
     <key>GitCommit</key><string>${GIT_COMMIT}</string>
 </dict>
@@ -82,6 +83,11 @@ else
   cp "${BINARIES[0]}" "$DEST_BIN"
 fi
 chmod +x "$DEST_BIN"
+
+# Bundle app icon if present.
+if [[ -f "$ROOT/Resources/AppIcon.icns" ]]; then
+  cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+fi
 
 # Bundle pure-stdlib Python backend (works with system /usr/bin/python3 on macOS).
 cp -R "$REPO_ROOT/mac_opt" "$APP/Contents/Resources/backend/mac_opt"

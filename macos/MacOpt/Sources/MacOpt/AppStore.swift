@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -12,11 +13,40 @@ final class AppStore {
     var statusMessage: String = "Ready"
     var errorMessage: String?
     var activeSheet: ActiveSheet?
+    var needsFullDiskAccess: Bool = false
+    var dismissedFDABanner: Bool = false
 
     private let backend: MacOptBackend
 
     init(backend: MacOptBackend = BackendService()) {
         self.backend = backend
+        self.needsFullDiskAccess = !Self.hasFullDiskAccess()
+    }
+
+    static func hasFullDiskAccess() -> Bool {
+        let trashURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")
+        guard FileManager.default.fileExists(atPath: trashURL.path) else {
+            return true
+        }
+        do {
+            _ = try FileManager.default.contentsOfDirectory(atPath: trashURL.path)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func openFullDiskAccessSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    func recheckPermissions() {
+        needsFullDiskAccess = !Self.hasFullDiskAccess()
+        if !needsFullDiskAccess {
+            dismissedFDABanner = false
+        }
     }
 
     var allItems: [CleanableItem] {
@@ -83,6 +113,7 @@ final class AppStore {
 
     func scan() async {
         guard !isBusy else { return }
+        recheckPermissions()
         isBusy = true
         errorMessage = nil
         statusMessage = "Scanning storage targets…"

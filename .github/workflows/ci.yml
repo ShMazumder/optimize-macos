@@ -33,3 +33,13 @@ jobs:
 
       - name: Run unittest suite
         run: python -W error::ResourceWarning -m unittest discover -s tests -v
+
+  macos-gui:
+    name: SwiftUI Tests (macos-latest)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run swift test
+        working-directory: macos/MacOpt
+        run: swift test

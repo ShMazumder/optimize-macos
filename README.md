@@ -108,7 +108,26 @@ brew install --formula ./Formula/mac-opt.rb
 
 ---
 
-### Option 4: Create a Global Terminal Shortcut
+### Option 4: Native SwiftUI macOS App (`MacOpt.app`)
+
+Build the self-contained native macOS GUI (bundles the zero-dependency Python stdlib backend, works with system `/usr/bin/python3`):
+
+```bash
+# Build, package, and launch MacOpt.app
+macos/MacOpt/Scripts/compile_and_run.sh
+
+# Create a drag-to-Applications .dmg
+macos/MacOpt/Scripts/make_dmg.sh
+
+# Optional: Developer ID sign, notarize, and staple universal DMG
+APP_IDENTITY="Developer ID Application: Your Name (TEAMID)" \
+NOTARY_PROFILE="your-keychain-profile" \
+macos/MacOpt/Scripts/sign-and-notarize.sh
+```
+
+---
+
+### Option 5: Create a Global Terminal Shortcut
 
 To launch `mac-opt` from anywhere on your Mac, add an alias to your `~/.zshrc`:
 
@@ -231,19 +250,26 @@ Every cleanable item is tagged with a clear risk level:
 
 ```
 optimize-macos/
-├── .github/workflows/ci.yml  # GitHub Actions unittest matrix (macOS + Ubuntu)
+├── .github/workflows/ci.yml  # GitHub Actions (Python unittest + SwiftUI tests)
 ├── Formula/mac-opt.rb        # Homebrew formula for v0.2.0
+├── macos/MacOpt/             # Native SwiftUI macOS app (SwiftPM, macOS 14+)
+│   ├── Package.swift         # SwiftPM manifest (MacOpt + MacOptTests)
+│   ├── Resources/AppIcon.icns# Generated macOS app icon
+│   ├── Scripts/              # build_icon, package_app, make_dmg, sign-and-notarize
+│   ├── Sources/MacOpt/       # SwiftUI views, AppStore, BackendService, Models
+│   └── Tests/MacOptTests/    # XCTest suite for SwiftUI store and decoding
 ├── mac-opt                   # Standalone executable entrypoint (PEP 723)
 ├── pyproject.toml            # hatchling build config, metadata & dependencies
 ├── CHANGELOG.md              # Release version history
 ├── README.md                 # User-facing documentation
 ├── AGENTS.md                 # Context & roadmap for AI coding agents
 ├── GEMINI.md                 # Symlink -> AGENTS.md
-├── tests/                    # Zero-dependency unittest suite (42 tests)
+├── tests/                    # Zero-dependency unittest suite (45 tests)
 └── mac_opt/
     ├── __init__.py           # Package versioning (v0.2.0)
     ├── __main__.py           # CLI entrypoint forwarding
     ├── app.py                # Textual App, async workers & CLI modes (--clean-safe, --audit)
+    ├── cli.py                # Pure-stdlib JSON CLI bridge for MacOpt.app (Python 3.9+)
     ├── cleaner.py            # Deletion, dry-run, gzip compression & custom action handlers
     ├── config.py             # Exclusion rules loader (~/.config/mac-opt/ignore.json)
     ├── models.py             # CleanableItem, RiskLevel, DiskStats data models
