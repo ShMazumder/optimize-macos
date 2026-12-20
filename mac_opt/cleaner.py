@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from typing import List, Tuple
 from mac_opt.config import is_path_ignored, load_ignore_paths
 from mac_opt.models import CleanableItem, format_bytes
@@ -177,6 +178,45 @@ def clean_items(items: List[CleanableItem], dry_run: bool = False) -> Tuple[int,
                 logs.append(
                     f"Skipped {item.title}: manage Docker.raw inside Docker Desktop to protect volumes."
                 )
+
+            elif item.custom_action in ("trash_older_than", "trash_newer_than"):
+                p = item.path
+                days = int(item.details.get("days", 30))
+                cutoff = time.time() - (days * 86400)
+                only_old = item.custom_action == "trash_older_than"
+                if os.path.isdir(p):
+                    before = get_path_size(p)
+                    rm_errors = []
+                    removed_count = 0
+                    with os.scandir(p) as it:
+                        for child in it:
+                            if child.is_symlink() or os.path.islink(child.path):
+                                continue
+                            try:
+                                mtime = child.stat(follow_symlinks=False).st_mtime
+                                matches = (mtime <= cutoff) if only_old else (mtime > cutoff)
+                                if not matches:
+                                    continue
+                                if child.is_dir(follow_symlinks=False):
+                                    rm_errors.extend(_remove_tree_collect_errors(child.path))
+                                else:
+                                    os.remove(child.path)
+                                removed_count += 1
+                            except Exception as child_err:
+                                rm_errors.append(f"{child.path}: {child_err}")
+                    after = get_path_size(p)
+                    freed = max(0, before - after)
+                    if rm_errors:
+                        logs.append(
+                            f"Partial error cleaning {item.title}: {len(rm_errors)} path(s) failed "
+                            f"({format_bytes(freed)} freed)"
+                        )
+                    else:
+                        logs.append(
+                            f"Cleaned {removed_count} item(s) from {item.title} ({format_bytes(freed)} freed)"
+                        )
+                else:
+                    logs.append(f"Already clean: {item.title}")
 
             elif item.custom_action == "antigravity_scratch":
                 brain_root = item.path

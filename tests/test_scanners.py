@@ -15,7 +15,8 @@ from mac_opt.scanners.large_files import scan_large_files
 
 class TestScanners(unittest.TestCase):
     def test_caches_empty_contents_flags(self):
-        with patch("mac_opt.scanners.caches.get_path_size", return_value=1024):
+        with patch("mac_opt.scanners.caches.get_path_size", return_value=1024), \
+             patch("mac_opt.scanners.caches._trash_old_stats", return_value=(0, 0)):
             by_id = {item.id: item for item in scan_quick_caches()}
         self.assertTrue(by_id["cache_chrome_web"].empty_contents)
         self.assertTrue(by_id["trash_bin"].empty_contents)
