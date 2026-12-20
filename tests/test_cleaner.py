@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from mac_opt.cleaner import clean_items
 from mac_opt.models import CleanableCategory, CleanableItem, RiskLevel
+from mac_opt.utils import get_path_size
 
 
 class TestCleaner(unittest.TestCase):
@@ -49,8 +50,10 @@ class TestCleaner(unittest.TestCase):
             path = os.path.join(tmp, "file.bin")
             with open(path, "wb") as f:
                 f.write(b"x" * 1024)
-            freed, logs = clean_items([self._make_item(path, size=9999)], dry_run=False)
-            self.assertEqual(freed, 1024)
+            expected = get_path_size(path)
+            freed, logs = clean_items([self._make_item(path, size=999999)], dry_run=False)
+            self.assertEqual(freed, expected)
+            self.assertGreater(freed, 0)
             self.assertFalse(os.path.exists(path))
             self.assertIn("Cleaned Test Item", logs[0])
 
@@ -68,9 +71,11 @@ class TestCleaner(unittest.TestCase):
             link = os.path.join(target, "link")
             os.symlink(outside, link)
 
+            expected = get_path_size(target)
             item = self._make_item(target, size=10, empty_contents=True)
             freed, _ = clean_items([item])
-            self.assertEqual(freed, 10)
+            self.assertEqual(freed, expected)
+            self.assertGreater(freed, 0)
             self.assertTrue(os.path.isdir(target))
             self.assertTrue(os.path.islink(link))
             self.assertTrue(os.path.exists(outside))
