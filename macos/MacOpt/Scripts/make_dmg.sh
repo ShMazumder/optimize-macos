@@ -17,7 +17,13 @@ if [[ ! -d "$APP_BUNDLE" ]]; then
   "$ROOT/Scripts/package_app.sh" release
 fi
 
-ARCH_TAG=$(lipo -archs "$APP_BUNDLE/Contents/MacOS/$APP_NAME" | tr ' ' '-')
+RAW_ARCHES=$(lipo -archs "$APP_BUNDLE/Contents/MacOS/$APP_NAME")
+ARCH_COUNT=$(wc -w <<<"$RAW_ARCHES" | tr -d ' ')
+if [[ "$ARCH_COUNT" -gt 1 ]]; then
+  ARCH_TAG="universal"
+else
+  ARCH_TAG="$RAW_ARCHES"
+fi
 DMG_PATH="$ROOT/build/${APP_NAME}-${MARKETING_VERSION}-${ARCH_TAG}.dmg"
 STAGE_DIR="$ROOT/.build/dmg-stage"
 

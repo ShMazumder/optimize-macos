@@ -1,0 +1,60 @@
+name: Release macOS DMG
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the DMG to (e.g. v0.2.0)"
+        required: true
+        default: "v0.2.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-dmg:
+    name: Build Universal DMG (arm64 + x86_64)
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Swift tests
+        working-directory: macos/MacOpt
+        run: swift test
+
+      - name: Build and package universal MacOpt.app
+        working-directory: macos/MacOpt
+        env:
+          ARCHES: "arm64 x86_64"
+          SIGNING_MODE: adhoc
+        run: ./Scripts/package_app.sh release
+
+      - name: Verify universal binary and bundle
+        working-directory: macos/MacOpt
+        run: |
+          lipo -info build/MacOpt.app/Contents/MacOS/MacOpt
+          codesign --verify --deep --strict build/MacOpt.app
+
+      - name: Create DMG
+        working-directory: macos/MacOpt
+        run: |
+          ./Scripts/make_dmg.sh
+          shasum -a 256 build/*.dmg
+
+      - name: Upload DMG workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MacOpt-universal-dmg
+          path: macos/MacOpt/build/*.dmg
+
+      - name: Attach DMG to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          gh release view "$TARGET_TAG" >/dev/null 2>&1 || gh release create "$TARGET_TAG" --title "$TARGET_TAG" --generate-notes
+          gh release upload "$TARGET_TAG" macos/MacOpt/build/*.dmg --clobber
