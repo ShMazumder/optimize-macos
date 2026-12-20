@@ -24,6 +24,7 @@ class TestApp(unittest.IsolatedAsyncioTestCase):
              patch("mac_opt.app.scan_quick_caches", return_value=quick), \
              patch("mac_opt.app.scan_developer_tools", return_value=dev), \
              patch("mac_opt.app.scan_docker", return_value=[]), \
+             patch("mac_opt.app.scan_orphaned_node_modules", return_value=[]), \
              patch("mac_opt.app.scan_chrome_profiles", return_value=chrome), \
              patch("mac_opt.app.scan_ai_and_ides", return_value=[]), \
              patch("mac_opt.app.scan_large_files", return_value=[]):
@@ -63,6 +64,7 @@ class TestApp(unittest.IsolatedAsyncioTestCase):
              patch("mac_opt.app.scan_quick_caches", side_effect=fake_scan), \
              patch("mac_opt.app.scan_developer_tools", return_value=[]), \
              patch("mac_opt.app.scan_docker", return_value=[]), \
+             patch("mac_opt.app.scan_orphaned_node_modules", return_value=[]), \
              patch("mac_opt.app.scan_chrome_profiles", return_value=[]), \
              patch("mac_opt.app.scan_ai_and_ides", return_value=[]), \
              patch("mac_opt.app.scan_large_files", return_value=[]), \

@@ -23,6 +23,7 @@ from mac_opt.scanners.system import get_disk_stats
 from mac_opt.scanners.caches import scan_quick_caches
 from mac_opt.scanners.developer import scan_developer_tools
 from mac_opt.scanners.docker import scan_docker
+from mac_opt.scanners.node_modules import scan_orphaned_node_modules
 from mac_opt.scanners.chrome import scan_chrome_profiles
 from mac_opt.scanners.ai_ide import scan_ai_and_ides
 from mac_opt.scanners.large_files import scan_large_files
@@ -92,7 +93,10 @@ class MacStorageOptimizerApp(App):
             ignored = load_ignore_paths()
             stats = get_disk_stats()
             quick_items = filter_ignored_items(scan_quick_caches(), ignored)
-            dev_items = filter_ignored_items(scan_developer_tools() + scan_docker(), ignored)
+            dev_items = filter_ignored_items(
+                scan_developer_tools() + scan_docker() + scan_orphaned_node_modules(),
+                ignored,
+            )
             chrome_items = filter_ignored_items(scan_chrome_profiles(), ignored)
             ai_items = filter_ignored_items(scan_ai_and_ides(), ignored)
             large_items = filter_ignored_items(scan_large_files(min_size_mb=100), ignored)
@@ -310,6 +314,7 @@ def run_clean_safe_cli(dry_run: bool = False, assume_yes: bool = False) -> int:
     all_items.extend(scan_quick_caches())
     all_items.extend(scan_developer_tools())
     all_items.extend(scan_docker())
+    all_items.extend(scan_orphaned_node_modules())
     all_items.extend(scan_chrome_profiles())
     all_items.extend(scan_ai_and_ides())
     all_items.extend(scan_large_files(min_size_mb=100))
@@ -364,6 +369,7 @@ def run_audit_cli(as_json: bool = False, output_path: Optional[str] = None) -> i
     all_items.extend(scan_quick_caches())
     all_items.extend(scan_developer_tools())
     all_items.extend(scan_docker())
+    all_items.extend(scan_orphaned_node_modules())
     all_items.extend(scan_chrome_profiles())
     all_items.extend(scan_ai_and_ides())
     all_items.extend(scan_large_files(min_size_mb=100))
