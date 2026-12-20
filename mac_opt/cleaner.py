@@ -14,11 +14,12 @@ def _dir_scratch_size(brain_root: str) -> int:
     if not os.path.exists(brain_root):
         return 0
     try:
-        for entry in os.scandir(brain_root):
-            if entry.is_dir():
-                s_path = os.path.join(entry.path, "scratch")
-                if os.path.exists(s_path):
-                    total += get_path_size(s_path)
+        with os.scandir(brain_root) as it:
+            for entry in it:
+                if entry.is_dir():
+                    s_path = os.path.join(entry.path, "scratch")
+                    if os.path.exists(s_path):
+                        total += get_path_size(s_path)
     except OSError:
         pass
     return total
@@ -175,11 +176,12 @@ def clean_items(items: List[CleanableItem], dry_run: bool = False) -> Tuple[int,
                 before = _dir_scratch_size(brain_root)
                 rm_errors = []
                 if os.path.exists(brain_root):
-                    for entry in os.scandir(brain_root):
-                        if entry.is_dir():
-                            s_path = os.path.join(entry.path, "scratch")
-                            if os.path.exists(s_path):
-                                rm_errors.extend(_remove_tree_collect_errors(s_path))
+                    with os.scandir(brain_root) as it:
+                        for entry in it:
+                            if entry.is_dir():
+                                s_path = os.path.join(entry.path, "scratch")
+                                if os.path.exists(s_path):
+                                    rm_errors.extend(_remove_tree_collect_errors(s_path))
                 after = _dir_scratch_size(brain_root)
                 freed = max(0, before - after)
                 if rm_errors:
@@ -194,16 +196,17 @@ def clean_items(items: List[CleanableItem], dry_run: bool = False) -> Tuple[int,
                     rm_errors = []
                     if os.path.isdir(p):
                         if item.empty_contents:
-                            for child in os.scandir(p):
-                                try:
-                                    if child.is_symlink() or os.path.islink(child.path):
-                                        continue
-                                    if child.is_dir(follow_symlinks=False):
-                                        rm_errors.extend(_remove_tree_collect_errors(child.path))
-                                    else:
-                                        os.remove(child.path)
-                                except Exception as child_err:
-                                    rm_errors.append(f"{child.path}: {child_err}")
+                            with os.scandir(p) as it:
+                                for child in it:
+                                    try:
+                                        if child.is_symlink() or os.path.islink(child.path):
+                                            continue
+                                        if child.is_dir(follow_symlinks=False):
+                                            rm_errors.extend(_remove_tree_collect_errors(child.path))
+                                        else:
+                                            os.remove(child.path)
+                                    except Exception as child_err:
+                                        rm_errors.append(f"{child.path}: {child_err}")
                         else:
                             rm_errors = _remove_tree_collect_errors(p)
                     else:

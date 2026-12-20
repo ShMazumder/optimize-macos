@@ -33,33 +33,34 @@ def scan_chrome_profiles() -> List[CleanableItem]:
 
     # Check all profile folders
     try:
-        for entry in os.scandir(chrome_root):
-            if entry.is_dir() and (entry.name == "Default" or entry.name.startswith("Profile ")):
-                prof_dir = entry.name
-                meta = profile_metadata.get(prof_dir, {})
-                display_name = meta.get("name", prof_dir)
-                email = meta.get("email", "")
+        with os.scandir(chrome_root) as it:
+            for entry in it:
+                if entry.is_dir() and (entry.name == "Default" or entry.name.startswith("Profile ")):
+                    prof_dir = entry.name
+                    meta = profile_metadata.get(prof_dir, {})
+                    display_name = meta.get("name", prof_dir)
+                    email = meta.get("email", "")
 
-                label = f"{display_name}"
-                if email and email != display_name:
-                    label += f" ({email})"
+                    label = f"{display_name}"
+                    if email and email != display_name:
+                        label += f" ({email})"
 
-                prof_path = entry.path
-                size = get_path_size(prof_path)
+                    prof_path = entry.path
+                    size = get_path_size(prof_path)
 
-                items.append(
-                    CleanableItem(
-                        id=f"chrome_profile_{prof_dir.lower().replace(' ', '_')}",
-                        title=f"Chrome: {label}",
-                        description=f"Directory: Chrome/{prof_dir}. Contains cookies, web storage, and extensions.",
-                        path=prof_path,
-                        category=CleanableCategory.CHROME_PROFILES,
-                        risk=RiskLevel.REVIEW,
-                        size_bytes=size,
-                        selected=False,
-                        details={"profile_dir": prof_dir, "name": display_name, "email": email}
+                    items.append(
+                        CleanableItem(
+                            id=f"chrome_profile_{prof_dir.lower().replace(' ', '_')}",
+                            title=f"Chrome: {label}",
+                            description=f"Directory: Chrome/{prof_dir}. Contains cookies, web storage, and extensions.",
+                            path=prof_path,
+                            category=CleanableCategory.CHROME_PROFILES,
+                            risk=RiskLevel.REVIEW,
+                            size_bytes=size,
+                            selected=False,
+                            details={"profile_dir": prof_dir, "name": display_name, "email": email}
+                        )
                     )
-                )
     except Exception:
         pass
 

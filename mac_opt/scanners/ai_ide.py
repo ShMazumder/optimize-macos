@@ -46,11 +46,12 @@ def scan_ai_and_ides() -> List[CleanableItem]:
     scratch_size = 0
     if os.path.exists(brain_root):
         try:
-            for entry in os.scandir(brain_root):
-                if entry.is_dir():
-                    s_path = os.path.join(entry.path, "scratch")
-                    if os.path.exists(s_path):
-                        scratch_size += get_path_size(s_path)
+            with os.scandir(brain_root) as it:
+                for entry in it:
+                    if entry.is_dir():
+                        s_path = os.path.join(entry.path, "scratch")
+                        if os.path.exists(s_path):
+                            scratch_size += get_path_size(s_path)
         except Exception:
             pass
 
