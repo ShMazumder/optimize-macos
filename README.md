@@ -40,7 +40,7 @@ If your Mac storage settings vaguely report **40–60 GB of "System Data"**, mac
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│  mac-opt: macOS Storage Optimizer (v0.1.0)           [Free: 32 GB | 26% Used]│
+│  mac-opt: macOS Storage Optimizer (v0.2.0)           [Free: 32 GB | 26% Used]│
 ├──────────────────────────────────────────────────────────────────────────────┤
 │ [⚡ Quick Clean]  [🛠️ Developer]  [🌐 Chrome Profiles]  [🤖 AI & IDEs] [📁 >100M]│
 ├──────────────────────────────────────────────────────────────────────────────┤
@@ -55,7 +55,7 @@ If your Mac storage settings vaguely report **40–60 GB of "System Data"**, mac
 │  ──────────────────────────────────────────────────────────────────────────  │
 │  Selected: 3 items  │  Reclaimable Space: 240 MB  │  [C] Clean  [D] Dry Run  │
 ├──────────────────────────────────────────────────────────────────────────────┤
-│ [Space] Toggle  │ [A] Select Safe  │ [D] Dry Run  │ [C] Clean  │ [Q] Quit    │
+│ [Space] Toggle │ [A] Safe │ [D] Dry Run │ [C] Clean │ [Z] Gzip │ [Q] Quit    │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -91,16 +91,24 @@ cd optimize-macos
 python3 -m venv .venv
 source .venv/bin/activate
 
-# 3. Install dependencies
-pip install textual rich psutil
+# 3. Install package and dependencies
+pip install .
 
 # 4. Launch the application
-python3 main.py
+mac-opt
 ```
 
 ---
 
-### Option 3: Create a Global Terminal Shortcut
+### Option 3: Install via Homebrew Formula (Local)
+
+```bash
+brew install --formula ./Formula/mac-opt.rb
+```
+
+---
+
+### Option 4: Create a Global Terminal Shortcut
 
 To launch `mac-opt` from anywhere on your Mac, add an alias to your `~/.zshrc`:
 
@@ -127,7 +135,7 @@ Purges files that regenerate on demand without logging you out or touching perso
 * **Google Chrome Web Cache:** Images, scripts, media caches (keeps all saved logins, cookies, and bookmarks intact).
 * **Package Manager Caches:** Python `uv`, `pip`, Node `npm`, and Homebrew download bottles (`brew cleanup -s`).
 * **Dart / Flutter Analyzer Cache:** `~/.dartServer` indexing caches.
-* **macOS Trash:** `~/.Trash` permanent deletion.
+* **macOS Trash:** `~/.Trash` with age breakdown splitting items older than 30 days (`trash_older_than`) from recent entries (`<= 30 days`).
 * **User Diagnostics & Logs:** `~/Library/Logs`.
 
 ### 3. 🛠️ Developer Engine (The Heavy Lifters)
@@ -135,6 +143,8 @@ Purges files that regenerate on demand without logging you out or touching perso
 * **Simulator Device Containers:** Safely erases test data in simulated iPhones/iPads via `xcrun simctl erase all`.
 * **Xcode Build Artifacts:** Cleans `DerivedData` and iOS Device Crash Logs.
 * **Android & Flutter Build Tools:** Gradle build caches and CocoaPods spec caches.
+* **Docker Engine:** Reports Docker Desktop's `Docker.raw` (informational `REVIEW` guard) and prunes dangling images, stopped containers, and build cache via `docker system df`.
+* **Orphaned `node_modules`:** Finds `node_modules` folders in projects inactive for >60 days (`REVIEW`, never auto-selected).
 
 ### 4. 🌐 Chrome Profile Explorer
 * Reads Chrome's `Local State` file automatically.
@@ -151,7 +161,7 @@ Purges files that regenerate on demand without logging you out or touching perso
 
 ### 6. 📁 Large Files Scanner (> 100 MB)
 * Automatically scans `~/Downloads`, `~/Documents`, and `~/Desktop` for files exceeding 100 MB.
-* Identifies compressible database dumps (SQL, JSON, CSV, log files) and loose installers.
+* Identifies compressible dumps (`.sql`, `.log`, `.txt`, `.csv`, `.json`, `.tar`) and compresses selected files atomically with gzip via `Z`.
 
 ---
 
@@ -220,30 +230,38 @@ Every cleanable item is tagged with a clear risk level:
 ## 📂 Project Architecture
 
 ```
-optimize/
-├── mac-opt                 # Standalone executable entrypoint (PEP 723)
-├── pyproject.toml          # Project configuration & dependencies
-├── CHANGELOG.md            # Release version history
-├── README.md               # Documentation & SEO guide
-├── AGENTS.md               # Context & roadmap for AI coding agents
+optimize-macos/
+├── .github/workflows/ci.yml  # GitHub Actions unittest matrix (macOS + Ubuntu)
+├── Formula/mac-opt.rb        # Homebrew formula for v0.2.0
+├── mac-opt                   # Standalone executable entrypoint (PEP 723)
+├── pyproject.toml            # hatchling build config, metadata & dependencies
+├── CHANGELOG.md              # Release version history
+├── README.md                 # User-facing documentation
+├── AGENTS.md                 # Context & roadmap for AI coding agents
+├── GEMINI.md                 # Symlink -> AGENTS.md
+├── tests/                    # Zero-dependency unittest suite (42 tests)
 └── mac_opt/
-    ├── __init__.py         # Package versioning (v0.1.0)
-    ├── __main__.py         # CLI entrypoint forwarding
-    ├── app.py              # Main Textual App & event loop
-    ├── cleaner.py          # Safe deletion & dry-run execution engine
-    ├── models.py           # CleanableItem, RiskLevel, DiskStats data models
-    ├── styles.tcss         # Dark-mode terminal CSS stylesheet
-    ├── utils.py            # Recursive directory size calculations
+    ├── __init__.py           # Package versioning (v0.2.0)
+    ├── __main__.py           # CLI entrypoint forwarding
+    ├── app.py                # Textual App, async workers & CLI modes (--clean-safe, --audit)
+    ├── cleaner.py            # Deletion, dry-run, gzip compression & custom action handlers
+    ├── config.py             # Exclusion rules loader (~/.config/mac-opt/ignore.json)
+    ├── models.py             # CleanableItem, RiskLevel, DiskStats data models
+    ├── report.py             # Markdown & JSON audit report renderers
+    ├── styles.tcss           # Dark-mode terminal CSS stylesheet
+    ├── utils.py              # APFS allocated-block directory & file size computation
     ├── scanners/
-    │   ├── system.py       # APFS container & diskutil scanner
-    │   ├── caches.py       # Quick caches (Chrome, uv, npm, brew, Trash)
-    │   ├── developer.py    # Xcode, simctl, Android, Gradle, CocoaPods
-    │   ├── chrome.py       # Chrome profile explorer with Local State parser
-    │   ├── ai_ide.py       # Antigravity, Claude, VS Code caches
-    │   └── large_files.py  # >100MB file scanner in user folders
+    │   ├── system.py         # APFS container & diskutil scanner
+    │   ├── caches.py         # Quick caches (Chrome, uv, npm, brew, Trash age split, Logs)
+    │   ├── developer.py      # Xcode, simctl, Gradle, CocoaPods
+    │   ├── docker.py         # Docker.raw info guard & docker system df scanner
+    │   ├── node_modules.py   # Orphaned node_modules (>60 days inactive) scanner
+    │   ├── chrome.py         # Chrome profile explorer with Local State parser
+    │   ├── ai_ide.py         # Antigravity, Claude, VS Code caches
+    │   └── large_files.py    # >100MB file scanner in user folders
     └── widgets/
-        ├── disk_gauge.py   # APFS visual capacity gauge widget
-        └── confirm_modal.py# Confirmation & dry-run modal screens
+        ├── disk_gauge.py     # APFS visual capacity gauge widget with health status
+        └── confirm_modal.py  # Scrollable confirmation, dry-run, gzip & result log modals
 ```
 
 ---

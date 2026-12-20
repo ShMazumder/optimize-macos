@@ -26,7 +26,7 @@ Welcome, AI Agent! This document provides context, architectural design principl
 * **Package / Environment Manager:** [`uv`](https://github.com/astral-sh/uv) (recommended) or standard `pip`/`venv`.
 * **UI Framework:** [Textual](https://textual.textualize.io/) (`textual>=0.80.0`) for reactive layouts, async event loops, keyboard shortcuts, and mouse support.
 * **Terminal Formatting:** [Rich](https://rich.readthedocs.io/) (`rich>=13.0.0`) for gauges, tables, and markup.
-* **System Metrics:** `psutil>=5.9.0` and native macOS CLI wrappers (`diskutil`, `xcrun simctl`).
+* **System Metrics:** Native macOS CLI wrappers (`diskutil`, `xcrun simctl`, `docker`) and POSIX `st_blocks` allocated-size calculation.
 * **PEP 723 Script:** The `./mac-opt` file has inline script metadata so it can run via `uv run mac-opt` or directly `./mac-opt` without manual virtualenv activation.
 
 ---
@@ -34,30 +34,38 @@ Welcome, AI Agent! This document provides context, architectural design principl
 ## 3. Codebase Architecture
 
 ```
-optimize/
-├── mac-opt                 # Standalone executable entrypoint (PEP 723)
-├── pyproject.toml          # Project metadata, dependencies, scripts
-├── CHANGELOG.md            # Release version history
-├── README.md               # User-facing documentation
-├── AGENTS.md               # Instructions & context for AI agents (this file)
+optimize-macos/
+├── .github/workflows/ci.yml  # GitHub Actions unittest matrix (macOS + Ubuntu)
+├── Formula/mac-opt.rb        # Homebrew formula targeting v0.2.0 tarball
+├── mac-opt                   # Standalone executable entrypoint (PEP 723)
+├── pyproject.toml            # hatchling build metadata, dependencies, scripts
+├── CHANGELOG.md              # Release version history
+├── README.md                 # User-facing documentation
+├── AGENTS.md                 # Instructions & context for AI agents (this file)
+├── GEMINI.md                 # Symlink -> AGENTS.md
+├── tests/                    # Zero-dependency unittest suite (42 tests)
 └── mac_opt/
-    ├── __init__.py         # Defines __version__ = "0.2.0"
-    ├── __main__.py         # CLI invocation forwarding to app.py:main
-    ├── app.py              # Main Textual App, reactive state, tab views, keybindings
-    ├── models.py           # Core dataclasses: CleanableItem, DiskStats, RiskLevel, CleanableCategory
-    ├── utils.py            # Fast recursive directory & file size computation
-    ├── cleaner.py          # Deletion & dry-run execution engine with custom action handlers
-    ├── styles.tcss         # Dark-mode terminal CSS stylesheet
-    ├── scanners/           # Modular scanning plugins
-    │   ├── system.py       # APFS container & volume usage via diskutil info /
-    │   ├── caches.py       # User caches: Chrome cache, uv, npm, pip, brew, Trash, Logs
-    │   ├── developer.py    # Xcode simctl runtimes, simulator devices, DerivedData, Gradle
-    │   ├── chrome.py       # Parses Chrome Local State for profile names, emails, and sizes
-    │   ├── ai_ide.py       # Antigravity recordings, scratch code, Claude, VS Code caches
-    │   └── large_files.py  # User files >100MB in Downloads, Documents, Desktop
+    ├── __init__.py           # Defines __version__ = "0.2.0"
+    ├── __main__.py           # CLI invocation forwarding to app.py:main
+    ├── app.py                # Textual App, background workers, tab views, CLI modes
+    ├── config.py             # Custom exclusion rules (~/.config/mac-opt/ignore.json)
+    ├── models.py             # CleanableItem, DiskStats, RiskLevel, CleanableCategory
+    ├── report.py             # Markdown & JSON audit report exporters
+    ├── utils.py              # APFS allocated-block directory & file size computation
+    ├── cleaner.py            # Deletion, dry-run, gzip compression & custom handlers
+    ├── styles.tcss           # Dark-mode terminal CSS stylesheet
+    ├── scanners/             # Modular scanning plugins
+    │   ├── system.py         # APFS container & volume usage via diskutil info /
+    │   ├── caches.py         # User caches, Logs, Trash age split (>30d / <=30d)
+    │   ├── developer.py      # Xcode simctl runtimes, simulator devices, DerivedData, Gradle
+    │   ├── docker.py         # Docker.raw info guard & docker system df scanner
+    │   ├── node_modules.py   # Orphaned node_modules (>60 days inactive) scanner
+    │   ├── chrome.py         # Chrome Local State profile names, emails, and sizes
+    │   ├── ai_ide.py         # Antigravity recordings, scratch code, Claude, VS Code caches
+    │   └── large_files.py    # User files >100MB in Downloads, Documents, Desktop
     └── widgets/
-        ├── disk_gauge.py   # APFS visual capacity gauge widget
-        └── confirm_modal.py# Modal confirmation & dry-run preview dialogs
+        ├── disk_gauge.py     # APFS visual capacity gauge widget with health status
+        └── confirm_modal.py  # Scrollable confirmation, dry-run, gzip & result modals
 ```
 
 ---
@@ -91,30 +99,19 @@ uv run mac-opt
 ./mac-opt
 ```
 
-### Checking Program Version & Help
+### Checking Program Version, Help & CLI Modes
 ```bash
 ./mac-opt --version
 ./mac-opt --help
+./mac-opt --clean-safe --dry-run
+./mac-opt --clean-safe -y
+./mac-opt --audit --json --output ~/Desktop/mac-opt-audit.json
 ```
 
-### Headless / Scanner Unit Testing
-Because Textual requires a TTY terminal, test scanner modules headlessly via Python:
+### Automated Unit Tests & Packaging Build
 ```bash
-uv run python -c "
-from mac_opt.scanners.system import get_disk_stats
-from mac_opt.scanners.caches import scan_quick_caches
-from mac_opt.scanners.developer import scan_developer_tools
-from mac_opt.scanners.chrome import scan_chrome_profiles
-from mac_opt.scanners.ai_ide import scan_ai_and_ides
-from mac_opt.scanners.large_files import scan_large_files
-
-print(get_disk_stats())
-print('Caches:', len(scan_quick_caches()))
-print('Dev:', len(scan_developer_tools()))
-print('Chrome:', len(scan_chrome_profiles()))
-print('AI/IDE:', len(scan_ai_and_ides()))
-print('Large Files:', len(scan_large_files(100)))
-"
+uv run python -W error::ResourceWarning -m unittest discover -s tests -v
+uv build
 ```
 
 ---
@@ -141,8 +138,8 @@ When working on upcoming phases of `mac-opt`, prioritize the following enhanceme
 
 ## 7. How to Add a New Scanner Plugin
 
-1. Create a function in `mac_opt/scanners/<your_scanner>.py` that returns a `List[CleanableItem]`.
-2. Assign each item a clear `CleanableCategory`, `RiskLevel`, and path.
-3. If the item requires a specific CLI command rather than `shutil.rmtree` (e.g. `docker builder prune`), specify `custom_action="your_action"` and add the handler to `clean_items()` in `mac_opt/cleaner.py`.
-4. Import and register the scanner in `mac_opt/app.py` under `run_full_scan()`.
-5. Update `CHANGELOG.md` with the new capability.
+1. Create a function in `mac_opt/scanners/<your_scanner>.py` that returns a `List[CleanableItem]` (always close `os.scandir()` iterators with `with`).
+2. Assign each item a clear `CleanableCategory`, `RiskLevel`, deterministic ID, and path (use `empty_contents=True` when preserving a root directory).
+3. If the item requires a specific CLI command rather than `shutil.rmtree` (e.g. `docker builder prune`), specify `custom_action="your_action"` and add the handler to `clean_items()` in `mac_opt/cleaner.py` with `dry_run=True` parity and return-code checks.
+4. Import and register the scanner in `mac_opt/app.py` under `_scan_worker()`, `run_clean_safe_cli()`, and `run_audit_cli()`, wrapping results in `filter_ignored_items()`.
+5. Add unit tests under `tests/` and update `CHANGELOG.md` and `README.md`.
